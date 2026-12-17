@@ -25,6 +25,20 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
+      - name: Diagnostics - show environment
+        run: |
+          echo "=== ENV ==="
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          echo "JAVA_HOME=$JAVA_HOME"
+          echo "=== SDK dir ==="
+          ls -la /usr/local/lib/android/sdk 2>&1 || echo "no sdk dir"
+          echo "=== Licenses ==="
+          ls -la /usr/local/lib/android/sdk/licenses 2>&1 || echo "no licenses dir"
+          echo "=== sdkmanager ==="
+          which sdkmanager || echo "no sdkmanager in PATH"
+          ls /usr/local/lib/android/sdk/cmdline-tools 2>&1 || true
+
       - name: Install dependencies
         run: npm install
 
