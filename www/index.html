@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>إدارة تحصيل الديون</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+  body { background: #f0f4f8; color: #1a202c; padding: 12px; }
+  .container { max-width: 1200px; margin: 0 auto; }
+  h1 { text-align: center; color: #2d3748; margin-bottom: 16px; font-size: 22px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .stat { background: white; padding: 14px; border-radius: 10px; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
+  .stat .label { font-size: 12px; color: #718096; margin-bottom: 4px; }
+  .stat .value { font-size: 18px; font-weight: bold; color: #2b6cb0; }
+  .stat.green .value { color: #38a169; }
+  .stat.red .value { color: #e53e3e; }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  input, select, button { padding: 9px 12px; border-radius: 8px; border: 1px solid #cbd5e0; font-size: 14px; }
+  input:focus, select:focus { outline: none; border-color: #4299e1; }
+  button { cursor: pointer; border: none; font-weight: 600; transition: .2s; }
+  .btn-primary { background: #3182ce; color: white; }
+  .btn-primary:hover { background: #2b6cb0; }
+  .btn-green { background: #38a169; color: white; }
+  .btn-green:hover { background: #2f855a; }
+  .btn-red { background: #e53e3e; color: white; }
+  .btn-gray { background: #e2e8f0; color: #2d3748; }
+  .search { flex: 1; min-width: 200px; }
+  table { width: 100%; border-collapse: collapse; background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  th, td { padding: 10px 8px; text-align: right; font-size: 13px; border-bottom: 1px solid #edf2f7; }
+  th { background: #2b6cb0; color: white; font-weight: 600; font-size: 13px; }
+  tr:hover { background: #f7fafc; }
+  .remaining { font-weight: bold; color: #e53e3e; }
+  .remaining.paid { color: #38a169; }
+  .actions button { padding: 5px 8px; font-size: 12px; margin: 0 2px; }
+  .status { padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+  .s-new { background: #edf2f7; color: #4a5568; }
+  .s-called { background: #bee3f8; color: #2c5282; }
+  .s-promised { background: #fefcbf; color: #744210; }
+  .s-refused { background: #fed7d7; color: #742a2a; }
+  .s-paid { background: #c6f6d5; color: #22543d; }
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 100; align-items: center; justify-content: center; padding: 16px; }
+  .modal.active { display: flex; }
+  .modal-content { background: white; border-radius: 12px; padding: 20px; width: 100%; max-width: 420px; }
+  .modal-content h3 { margin-bottom: 14px; color: #2d3748; }
+  .form-group { margin-bottom: 12px; }
+  .form-group label { display: block; font-size: 13px; color: #4a5568; margin-bottom: 4px; }
+  .form-group input, .form-group select, .form-group textarea { width: 100%; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+  .empty { text-align: center; padding: 40px; color: #a0aec0; background: white; border-radius: 10px; }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #2d3748; color: white; padding: 10px 20px; border-radius: 8px; opacity: 0; transition: .3s; z-index: 200; }
+  .toast.show { opacity: 1; }
+  @media (max-width: 700px) {
+    th, td { padding: 8px 4px; font-size: 12px; }
+    .hide-mobile { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>📊 إدارة تحصيل الديون</h1>
+
+  <div class="stats">
+    <div class="stat"><div class="label">عدد المدينين</div><div class="value" id="statCount">0</div></div>
+    <div class="stat"><div class="label">إجمالي الديون</div><div class="value" id="statTotal">0</div></div>
+    <div class="stat green"><div class="label">المحصّل</div><div class="value" id="statPaid">0</div></div>
+    <div class="stat red"><div class="label">المتبقي</div><div class="value" id="statRemaining">0</div></div>
+  </div>
+
+  <div class="toolbar">
+    <input class="search" id="search" placeholder="🔍 بحث بالاسم أو الرقم..." oninput="render()">
+    <select id="filterStatus" onchange="render()">
+      <option value="">كل الحالات</option>
+      <option value="new">لم يتم الاتصال</option>
+      <option value="called">تم الاتصال</option>
+      <option value="promised">وعد بالدفع</option>
+      <option value="refused">رفض</option>
+      <option value="paid">تم التحصيل</option>
+    </select>
+    <select id="sortBy" onchange="render()">
+      <option value="remaining">ترتيب: المتبقي (الأكبر)</option>
+      <option value="name">ترتيب: الاسم</option>
+      <option value="amount">ترتيب: المبلغ الأصلي</option>
+    </select>
+    <button class="btn-primary" onclick="openAdd()">➕ إضافة مدين</button>
+    <button class="btn-gray" onclick="exportCSV()">📥 تصدير CSV</button>
+  </div>
+
+  <div id="tableContainer"></div>
+</div>
+
+<!-- Modal إضافة/تعديل -->
+<div class="modal" id="debtorModal">
+  <div class="modal-content">
+    <h3 id="modalTitle">إضافة مدين</h3>
+    <input type="hidden" id="editId">
+    <div class="form-group"><label>الاسم *</label><input id="fName" required></div>
+    <div class="form-group"><label>رقم الهاتف</label><input id="fPhone" inputmode="tel"></div>
+    <div class="form-group"><label>المبلغ الأصلي *</label><input id="fAmount" type="number" min="0" step="1" required></div>
+    <div class="form-group"><label>المبلغ المحصّل</label><input id="fPaid" type="number" min="0" step="1" value="0"></div>
+    <div class="form-group"><label>الحالة</label>
+      <select id="fStatus">
+        <option value="new">لم يتم الاتصال</option>
+        <option value="called">تم الاتصال</option>
+        <option value="promised">وعد بالدفع</option>
+        <option value="refused">رفض</option>
+        <option value="paid">تم التحصيل</option>
+      </select>
+    </div>
+    <div class="form-group"><label>ملاحظات</label><textarea id="fNotes" rows="2"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn-gray" onclick="closeModal()">إلغاء</button>
+      <button class="btn-primary" onclick="saveDebtor()">حفظ</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal تسجيل دفعة -->
+<div class="modal" id="paymentModal">
+  <div class="modal-content">
+    <h3>💰 تسجيل دفعة</h3>
+    <input type="hidden" id="payId">
+    <p id="payInfo" style="margin-bottom:12px;color:#4a5568;font-size:14px;"></p>
+    <div class="form-group"><label>المبلغ المستلم</label><input id="payAmount" type="number" min="1" step="1"></div>
+    <div class="modal-actions">
+      <button class="btn-gray" onclick="closePayment()">إلغاء</button>
+      <button class="btn-green" onclick="savePayment()">تسجيل</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let data = { debtors: [], payments: [] };
+
+const STATUS_LABEL = {
+  new: 'لم يتم الاتصال', called: 'تم الاتصال',
+  promised: 'وعد بالدفع', refused: 'رفض', paid: 'تم التحصيل'
+};
+
+async function load() {
+  try {
+    const r = await fetch('http://127.0.0.1:8080/api/data');
+    data = await r.json();
+  } catch(e) {
+    // fallback localStorage
+    const s = localStorage.getItem('debts_data');
+    if (s) data = JSON.parse(s);
+  }
+  render();
+}
+
+async function save() {
+  localStorage.setItem('debts_data', JSON.stringify(data));
+  try {
+    await fetch('http://127.0.0.1:8080/api/data', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(data)
+    });
+  } catch(e) { console.log('saved locally only'); }
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function fmt(n) {
+  return Number(n||0).toLocaleString('en-US');
+}
+
+function render() {
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  const fs = document.getElementById('filterStatus').value;
+  const sortBy = document.getElementById('sortBy').value;
+
+  let list = data.debtors.filter(d => {
+    if (q && !d.name.toLowerCase().includes(q) && !(d.phone||'').includes(q)) return false;
+    if (fs && d.status !== fs) return false;
+    return true;
+  });
+
+  list.sort((a,b) => {
+    if (sortBy === 'name') return a.name.localeCompare(b.name, 'ar');
+    if (sortBy === 'amount') return b.amount - a.amount;
+    return (b.amount - b.paid) - (a.amount - a.paid);
+  });
+
+  // الإحصائيات (على كل البيانات)
+  const total = data.debtors.reduce((s,d) => s + Number(d.amount||0), 0);
+  const paid = data.debtors.reduce((s,d) => s + Number(d.paid||0), 0);
+  document.getElementById('statCount').textContent = data.debtors.length;
+  document.getElementById('statTotal').textContent = fmt(total);
+  document.getElementById('statPaid').textContent = fmt(paid);
+  document.getElementById('statRemaining').textContent = fmt(total - paid);
+
+  // الجدول
+  const c = document.getElementById('tableContainer');
+  if (list.length === 0) {
+    c.innerHTML = '<div class="empty">لا يوجد مدينون. اضغط "إضافة مدين" للبدء.</div>';
+    return;
+  }
+
+  let html = '<table><thead><tr>' +
+    '<th>#</th><th>الاسم</th><th class="hide-mobile">الهاتف</th>' +
+    '<th>الأصلي</th><th>المحصّل</th><th>المتبقي</th>' +
+    '<th class="hide-mobile">الحالة</th><th>إجراءات</th>' +
+    '</tr></thead><tbody>';
+
+  list.forEach((d, i) => {
+    const rem = Number(d.amount||0) - Number(d.paid||0);
+    const st = STATUS_LABEL[d.status] || d.status;
+    html += `<tr>
+      <td>${i+1}</td>
+      <td><b>${escapeHtml(d.name)}</b>${d.notes ? `<br><small style="color:#a0aec0">${escapeHtml(d.notes)}</small>` : ''}</td>
+      <td class="hide-mobile">${d.phone ? `<a href="tel:${d.phone}">${escapeHtml(d.phone)}</a>` : '-'}</td>
+      <td>${fmt(d.amount)}</td>
+      <td style="color:#38a169">${fmt(d.paid)}</td>
+      <td class="remaining ${rem<=0?'paid':''}">${fmt(rem)}</td>
+      <td class="hide-mobile"><span class="status s-${d.status}">${st}</span></td>
+      <td class="actions">
+        <button class="btn-green" onclick="openPayment('${d.id}')" title="دفعة">💰</button>
+        <button class="btn-primary" onclick="openEdit('${d.id}')" title="تعديل">✏️</button>
+        <button class="btn-red" onclick="delDebtor('${d.id}')" title="حذف">🗑</button>
+      </td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  c.innerHTML = html;
+}
+
+function escapeHtml(s) {
+  return String(s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function openAdd() {
+  document.getElementById('modalTitle').textContent = 'إضافة مدين';
+  document.getElementById('editId').value = '';
+  document.getElementById('fName').value = '';
+  document.getElementById('fPhone').value = '';
+  document.getElementById('fAmount').value = '';
+  document.getElementById('fPaid').value = '0';
+  document.getElementById('fStatus').value = 'new';
+  document.getElementById('fNotes').value = '';
+  document.getElementById('debtorModal').classList.add('active');
+  setTimeout(() => document.getElementById('fName').focus(), 100);
+}
+
+function openEdit(id) {
+  const d = data.debtors.find(x => x.id === id);
+  if (!d) return;
+  document.getElementById('modalTitle').textContent = 'تعديل المدين';
+  document.getElementById('editId').value = d.id;
+  document.getElementById('fName').value = d.name;
+  document.getElementById('fPhone').value = d.phone || '';
+  document.getElementById('fAmount').value = d.amount;
+  document.getElementById('fPaid').value = d.paid || 0;
+  document.getElementById('fStatus').value = d.status || 'new';
+  document.getElementById('fNotes').value = d.notes || '';
+  document.getElementById('debtorModal').classList.add('active');
+}
+
+function closeModal() {
+  document.getElementById('debtorModal').classList.remove('active');
+}
+
+async function saveDebtor() {
+  const name = document.getElementById('fName').value.trim();
+  const amount = Number(document.getElementById('fAmount').value);
+  if (!name) { toast('⚠️ أدخل الاسم'); return; }
+  if (!amount || amount <= 0) { toast('⚠️ أدخل مبلغ صحيح'); return; }
+
+  const id = document.getElementById('editId').value;
+  const obj = {
+    name,
+    phone: document.getElementById('fPhone').value.trim(),
+    amount,
+    paid: Number(document.getElementById('fPaid').value) || 0,
+    status: document.getElementById('fStatus').value,
+    notes: document.getElementById('fNotes').value.trim(),
+    updatedAt: Date.now()
+  };
+
+  if (id) {
+    const idx = data.debtors.findIndex(x => x.id === id);
+    data.debtors[idx] = { ...data.debtors[idx], ...obj };
+    toast('✅ تم التعديل');
+  } else {
+    obj.id = 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+    obj.createdAt = Date.now();
+    data.debtors.push(obj);
+    toast('✅ تمت الإضافة');
+  }
+
+  // تحديث الحالة تلقائياً إذا اكتمل الدفع
+  const d = id ? data.debtors.find(x => x.id === id) : data.debtors[data.debtors.length-1];
+  if (d.paid >= d.amount && d.amount > 0) d.status = 'paid';
+
+  closeModal();
+  await save();
+  render();
+}
+
+function delDebtor(id) {
+  if (!confirm('حذف هذا المدين نهائياً؟')) return;
+  data.debtors = data.debtors.filter(x => x.id !== id);
+  save();
+  render();
+  toast('🗑 تم الحذف');
+}
+
+function openPayment(id) {
+  const d = data.debtors.find(x => x.id === id);
+  if (!d) return;
+  const rem = d.amount - (d.paid||0);
+  document.getElementById('payId').value = id;
+  document.getElementById('payInfo').textContent = `${d.name} — المتبقي: ${fmt(rem)}`;
+  document.getElementById('payAmount').value = rem > 0 ? rem : '';
+  document.getElementById('paymentModal').classList.add('active');
+  setTimeout(() => document.getElementById('payAmount').focus(), 100);
+}
+
+function closePayment() {
+  document.getElementById('paymentModal').classList.remove('active');
+}
+
+async function savePayment() {
+  const id = document.getElementById('payId').value;
+  const amount = Number(document.getElementById('payAmount').value);
+  if (!amount || amount <= 0) { toast('⚠️ مبلغ غير صحيح'); return; }
+  const d = data.debtors.find(x => x.id === id);
+  if (!d) return;
+  d.paid = Number(d.paid||0) + amount;
+  if (d.paid >= d.amount) d.status = 'paid';
+  d.updatedAt = Date.now();
+  data.payments.push({ debtorId: id, amount, date: Date.now() });
+  closePayment();
+  await save();
+  render();
+  toast('✅ تم تسجيل الدفعة');
+}
+
+function exportCSV() {
+  let csv = '\uFEFF#;الاسم;الهاتف;الأصلي;المحصّل;المتبقي;الحالة;ملاحظات\n';
+  data.debtors.forEach((d, i) => {
+    const rem = d.amount - (d.paid||0);
+    csv += `${i+1};"${(d.name||'').replace(/"/g,'""')}";${d.phone||''};${d.amount};${d.paid||0};${rem};${STATUS_LABEL[d.status]||d.status};"${(d.notes||'').replace(/"/g,'""')}"\n`;
+  });
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ديون_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('📥 تم التصدير');
+}
+
+// إغلاق modal بالنقر على الخلفية
+document.getElementById('debtorModal').addEventListener('click', e => {
+  if (e.target.id === 'debtorModal') closeModal();
+});
+document.getElementById('paymentModal').addEventListener('click', e => {
+  if (e.target.id === 'paymentModal') closePayment();
+});
+
+load();
+</script>
+</body>
+</html>

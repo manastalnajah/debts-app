@@ -1,0 +1,15 @@
+{
+  "appId": "com.yourname.debts",
+  "appName": "تحصيل الديون",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "plugins": {
+    "Nodejs": {
+      "nodeDir": "nodejs",
+      "startMode": "auto"
+    }
+  }
+}
