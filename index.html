@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<link rel="manifest" href="manifest.json">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>إدارة تحصيل الديون</title>
@@ -139,27 +140,14 @@ const STATUS_LABEL = {
   promised: 'وعد بالدفع', refused: 'رفض', paid: 'تم التحصيل'
 };
 
-async function load() {
-  try {
-    const r = await fetch('/api/data');
-    data = await r.json();
-  } catch(e) {
-    // fallback localStorage
-    const s = localStorage.getItem('debts_data');
-    if (s) data = JSON.parse(s);
-  }
+function load() {
+  const s = localStorage.getItem("debts_data");
+  if (s) { try { data = JSON.parse(s); } catch(e) {} }
   render();
 }
 
-async function save() {
-  localStorage.setItem('debts_data', JSON.stringify(data));
-  try {
-    await fetch('/api/data', {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify(data)
-    });
-  } catch(e) { console.log('saved locally only'); }
+function save() {
+  localStorage.setItem("debts_data", JSON.stringify(data));
 }
 
 function toast(msg) {
@@ -301,7 +289,7 @@ async function saveDebtor() {
   if (d.paid >= d.amount && d.amount > 0) d.status = 'paid';
 
   closeModal();
-  await save();
+  save();
   render();
 }
 
@@ -339,7 +327,7 @@ async function savePayment() {
   d.updatedAt = Date.now();
   data.payments.push({ debtorId: id, amount, date: Date.now() });
   closePayment();
-  await save();
+  save();
   render();
   toast('✅ تم تسجيل الدفعة');
 }
@@ -369,6 +357,11 @@ document.getElementById('paymentModal').addEventListener('click', e => {
 });
 
 load();
+</script>
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
 </script>
 </body>
 </html>
